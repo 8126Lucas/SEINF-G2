@@ -1,0 +1,20 @@
+<decoder name="app1_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>APP_</prematch>
+  <regex offset="after_prematch">^(\w+)</regex>
+  <order>app_level</order>
+</decoder>
+
+<decoder name="app1_db_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>DB_</prematch>
+  <regex offset="after_prematch">^(\w+)</regex>
+  <order>db_error</order>
+</decoder>
+
+<decoder name="app1_ar_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>ACTIVE-RESPONSE</prematch>
+  <regex offset="after_prematch">Triggered by Rule (\d+)</regex>
+  <order>triggered_rule</order>
+</decoder>

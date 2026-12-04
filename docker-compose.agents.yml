@@ -1,0 +1,20 @@
+version: '3'
+services:
+  web1:
+    image: nginx:latest
+    container_name: web1
+    networks:
+      - single-node_default
+
+  app1:
+    image: ubuntu:latest
+    container_name: app1
+    volumes:
+      - ./agents/app1/app1_logger.sh:/app1_logger.sh
+    command: /bin/bash -c "chmod +x /app1_logger.sh && /app1_logger.sh"
+    networks:
+      - single-node_default
+
+networks:
+  single-node_default:
+    external: true
