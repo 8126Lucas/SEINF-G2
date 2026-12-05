@@ -80,6 +80,7 @@ chmod +x setup.sh
 ```
 
 2. **Validate Decoders & Correlation (`wazuh-logtest`)**
+
 Inject 5 consecutive critical authentication failures into `wazuh-logtest` to verify threshold escalation from Rule `100010` to Rule `100012`:
 ```bash
 docker exec -i single-node-wazuh.manager-1 /var/ossec/bin/wazuh-logtest << 'EOF'
@@ -92,6 +93,7 @@ EOF
 ```
 
 3. **Simulate Web Defacement (FIM)**
+
 Modify `/usr/share/nginx/html/index.html` inside `web1` to trigger an immediate Rule `550` integrity alert:
 ```bash
 docker exec web1 bash -c 'echo "<!-- Defaced -->" >> /usr/share/nginx/html/index.html'
