@@ -48,7 +48,11 @@ This project simulates a Security Operations Center (SOC) monitoring environment
 ## Repository Structure
 ```text
 ./
+├── LICENSE
+├── README
 ├── docker-compose.agents.yml       # Container definitions for web1 and app1
+├── setup.sh                        # Automated deployment script for agents & rules
+├── docs/
 ├── manager/
 │   ├── ossec.conf                  # Full Wazuh Manager configuration (incl. SOAR)
 │   ├── local_decoder.xml           # Custom OS_Regex decoders for app1 & SOAR logs
@@ -65,31 +69,12 @@ This project simulates a Security Operations Center (SOC) monitoring environment
 ---
 
 ## Quick Start & Validation
-
 1. **Deploy the Infrastructure**
     1.1. Start the official [Wazuh Docker single-node stack](https://github.com/wazuh/wazuh-docker) (`v4.9.2`).
-    1.2. Start the monitored endpoint containers on the same Docker network:
+    1.2. Run the automated setup script to launch the endpoint containers, deploy custom `decoders/rules/configurations`, and start the Wazuh agent daemons:
     ```bash
-    docker compose -f docker-compose.agents.yml up -d
-    ```
-    1.3. Copy the custom configurations to the Manager and Agent containers, then start/restart the services:
-    ```bash
-    # Manager rules, decoders, and configuration
-    docker cp manager/local_decoder.xml single-node-wazuh.manager-1:/var/ossec/etc/decoders/
-    docker cp manager/local_rules.xml single-node-wazuh.manager-1:/var/ossec/etc/rules/
-    docker cp manager/ossec.conf single-node-wazuh.manager-1:/var/ossec/etc/ossec.conf
-    docker exec single-node-wazuh.manager-1 /var/ossec/bin/wazuh-control restart
-    
-    # Agent configurations and Active Response script
-    docker cp agents/app1/ossec.conf app1:/var/ossec/etc/ossec.conf
-    docker cp agents/app1/block_app_threat.sh app1:/var/ossec/active-response/bin/
-    docker exec app1 chmod +x /var/ossec/active-response/bin/block_app_threat.sh
-    
-    docker cp agents/web1/ossec.conf web1:/var/ossec/etc/ossec.conf
-    
-    # Start Wazuh agent daemons (no systemd in minimalist containers)
-    docker exec web1 /var/ossec/bin/wazuh-control start
-    docker exec app1 /var/ossec/bin/wazuh-control start
+    chmod +x setup.sh
+    ./setup.sh
     ```
 2. **Validate Decoders & Correlation (`wazuh-logtest`)**
 Inject 5 consecutive critical authentication failures into `wazuh-logtest` to verify threshold escalation from Rule `100010` to Rule `100012`:

@@ -1,0 +1,445 @@
+\documentclass[12pt,a4paper]{article}
+
+% Basic packages
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[portuguese]{babel} 
+\usepackage{listings}
+\renewcommand{\lstlistingname}{Listagem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[htt]{hyphenat}
+\sloppy
+
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
+
+\lstdefinestyle{terminal}{
+    backgroundcolor=\color{black!5},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=none,                    
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2,
+    frame=single,
+    rulecolor=\color{black!20},
+    extendedchars=true,
+    literate=
+    {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+    {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+    {à}{{\`a}}1 {è}{{\`e}}1 {ì}{{\`i}}1 {ò}{{\`o}}1 {ù}{{\`u}}1
+    {À}{{\`A}}1 {È}{{\'E}}1 {Ì}{{\`I}}1 {Ò}{{\`O}}1 {Ù}{{\`U}}1
+    {â}{{\^a}}1 {ê}{{\^e}}1 {î}{{\^i}}1 {ô}{{\^o}}1 {û}{{\^u}}1
+    {Â}{{\^A}}1 {Ê}{{\^E}}1 {Î}{{\^I}}1 {Ô}{{\^O}}1 {Û}{{\^U}}1
+    {ã}{{\~a}}1 {õ}{{\~o}}1 {Ã}{{\~A}}1 {Õ}{{\~O}}1
+    {ç}{{\c{c}}}1 {Ç}{{\c{C}}}1
+}
+
+
+% Page setup
+\geometry{
+    margin=2.5cm
+}
+
+% Document info
+\title{Guião 2\\Instalação e Configuração do Wazuh}
+\author{Lucas Santos (1241008) \and Tiago Silva (1201107)}
+\date{Novembro/Dezembro 2026}
+
+\begin{document}
+
+\maketitle
+
+\vspace{2cm}
+
+\begin{abstract}
+\noindent A visibilidade centralizada e a capacidade de resposta célere a incidentes constituem pilares fundamentais na segurança das infraestruturas de rede modernas. Este relatório descreve a implementação, configuração e validação de um sistema de \textit{Security Information and Event Management} (SIEM) baseado na plataforma \textit{open-source} \textbf{Wazuh} (versão 4.9.2), implantado em arquitetura \textit{single-node} contentorizada através de Docker. Assumindo o papel de uma equipa de \textit{Security Operations Center} (SOC), integrou-se a monitorização de dois servidores Linux distintos: um servidor web Nginx (\texttt{web1}), analisado através do conjunto de regras nativas e monitorização de integridade de ficheiros (\textit{File Integrity Monitoring}, FIM) em tempo real, e um servidor de aplicação (\texttt{app1}), para o qual se afinou o motor de deteção mediante \textit{decoders} encadeados e regras personalizadas validadas com o utilitário \texttt{wazuh-logtest}. Adicionalmente, a arquitetura foi estendida com mecanismos de correlação temporal para deteção de ataques de força bruta, mapeamento tático segundo a matriz MITRE ATT\&CK e orquestração de \textit{Active Response} (SOAR) em ciclo fechado. Os resultados obtidos no Dashboard personalizado comprovam a eficácia da solução na deteção, classificação e contenção autónoma de ameaças.
+
+\vspace{0.5cm}
+\noindent\textbf{Palavras-chave:} Wazuh; SIEM; Monitorização de Segurança; \textit{Decoders} e Regras Personalizadas; Correlação de Eventos; \textit{Active Response}; MITRE ATT\&CK; Docker.
+\end{abstract}
+
+\vfill
+\begin{center}
+    \includegraphics[width=0.25\textwidth]{ISEP-LOGO.jpg}
+\end{center}
+\vspace{0.5cm}
+
+\newpage
+
+\tableofcontents
+
+\newpage
+
+\section{Introdução e Arquitetura da Solução}
+
+\subsection{Enquadramento e Objetivos}
+Numa infraestrutura de rede moderna, a visibilidade centralizada sobre os eventos de segurança gerados por diferentes sistemas é um requisito fundamental para a deteção atempada de incidentes e para a redução do tempo médio de resposta. Uma solução de \textit{Security Information and Event Management} (SIEM) permite agregar, normalizar e correlacionar registos (\textit{logs}) provenientes de múltiplas fontes heterogéneas, transformando dados em bruto em alertas acionáveis e tratáveis pelas equipas técnicas.
+
+No âmbito da unidade curricular de Segurança Informática (SEINF), este trabalho prático tem como objetivo a implementação e configuração de um ecossistema SIEM baseado na plataforma \textit{open-source} \textbf{Wazuh} (versão 4.9.2). Assumindo o papel da equipa de \textit{Security Operations Center} (SOC) de uma organização, foi desenhado um ambiente contentorizado em Docker para monitorizar dois servidores Linux distintos \cite{guiao}:
+\begin{itemize}
+    \item \textbf{\texttt{web1}}: um servidor web baseado em Nginx, sujeito a monitorização de registos de acesso e vigilância de integridade de ficheiros em tempo real;
+    \item \textbf{\texttt{app1}}: um servidor de aplicação Linux que gera registos personalizados críticos (falhas de autenticação e indisponibilidade de base de dados), servindo de base para a afinação e melhoramento do motor de deteção e resposta automatizada.
+\end{itemize}
+
+\subsection{Arquitetura do Wazuh SIEM}
+A arquitetura implementada segue o modelo \textit{single-node} do Wazuh, dividindo responsabilidades entre o plano de recolha nos \textit{endpoints} e o núcleo central de processamento, indexação e visualização. Os quatro componentes fundamentais da solução articulam-se da seguinte forma:
+
+\begin{description}
+    \item[Wazuh Agents (\texttt{web1} e \texttt{app1}):] Serviços leves instalados nos sistemas monitorizados, responsáveis pela recolha contínua de eventos locais, monitorização de integridade de ficheiros (\textit{syscheck}) e execução de ações de contenção (\textit{Active Response}). Comunicam de forma cifrada com o servidor central através do porto \texttt{1514/TCP} (e \texttt{1515/TCP} para o registo inicial).
+    \item[Wazuh Manager:] É o núcleo analítico do SIEM. Recebe a telemetria enviada pelos agentes, executa a pré-descodificação e descodificação (\textit{decoders}), avalia os eventos face à base de regras (\textit{rules}), realiza correlação temporal, mapeia táticas segundo a matriz MITRE ATT\&CK e orquestra respostas ativas.
+    \item[Wazuh Indexer:] Motor de pesquisa e armazenamento distribuído (baseado em OpenSearch) que indexa os alertas gerados pelo Manager em documentos JSON, garantindo persistência e consultas de baixa latência.
+    \item[Wazuh Dashboard:] Interface web (acessível via \texttt{HTTPS} no porto \texttt{443}) que consome os dados do Indexer, permitindo a investigação forense de eventos, visualização de métricas operacionais, acompanhamento da matriz MITRE ATT\&CK e gestão do estado dos agentes.
+\end{description}
+
+A Figura~\ref{fig:arquitetura_wazuh} ilustra a topologia implementada e os respetivos fluxos de comunicação entre os contentores Docker.
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}[
+        node distance=1.4cm and 2.2cm,
+        box/.style={rectangle, draw=black!75, thick, rounded corners=3pt, minimum width=3.2cm, minimum height=1.1cm, align=center, font=\small},
+        agent/.style={box, fill=blue!8},
+        core/.style={box, fill=teal!10},
+        ui/.style={box, fill=orange!10},
+        arrow/.style={-{Stealth[length=2.5mm]}, thick, draw=black!70},
+        biarrow/.style={{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}, thick, draw=black!70}
+    ]
+        \node[agent] (web1) {\textbf{Agente \texttt{web1}}\\Nginx + FIM};
+        \node[agent, below=1.2cm of web1] (app1) {\textbf{Agente \texttt{app1}}\\App Logs + SOAR};
+
+        \node[core, right=2.6cm of web1, yshift=-1.15cm] (manager) {\textbf{Wazuh Manager}\\Analysisd / Execd};
+        \node[core, right=2.2cm of manager] (indexer) {\textbf{Wazuh Indexer}\\OpenSearch (9200)};
+
+        \node[ui, above=1.2cm of indexer] (dashboard) {\textbf{Wazuh Dashboard}\\Interface Web (443)};
+
+        \node[draw=gray!60, dashed, rounded corners=5pt, inner sep=10pt, fit=(web1) (app1), label={[font=\footnotesize\bfseries, text=gray!80]above:Endpoints Monitorizados}] {};
+        \node[draw=gray!60, dashed, rounded corners=5pt, inner sep=10pt, fit=(manager) (indexer) (dashboard), label={[font=\footnotesize\bfseries, text=gray!80]above:Stack Wazuh SIEM (Single-Node)}] {};
+
+        \draw[biarrow] (web1.east) -- node[above, sloped, font=\scriptsize] {1514/TCP} (manager.north west);
+        \draw[biarrow] (app1.east) -- node[below, sloped, font=\scriptsize] {1514/TCP (Logs / AR)} (manager.south west);
+        \draw[arrow] (manager.east) -- node[above, font=\scriptsize] {Alertas JSON} (indexer.west);
+        \draw[biarrow] (indexer.north) -- node[right, font=\scriptsize] {Queries} (dashboard.south);
+    \end{tikzpicture}
+    \caption{Arquitetura da solução Wazuh SIEM implementada em ambiente Docker}
+    \label{fig:arquitetura_wazuh}
+\end{figure}
+
+\section{Implementação da Infraestrutura e Integração de Agentes}
+
+\subsection{Implementação do Stack Wazuh em Docker}
+Para suportar o núcleo central do SIEM, foi implementado o repositório oficial do Wazuh para Docker (versão 4.9.2) em arquitetura \textit{single-node}. A orquestração através do Docker Compose permitiu instanciar os três contentores principais (\texttt{single-node-wazuh.manager-1}, \texttt{single-node-wazuh.indexer-1} e \texttt{single-node-wazuh.dashboard-1}) numa rede virtual dedicada, garantindo o isolamento do tráfego interno e a persistência dos dados indexados em volumes locais.
+
+Após o arranque inicial dos serviços (\texttt{docker compose up -d}), validou-se o acesso à interface web do Dashboard através de \texttt{HTTPS} (\texttt{https://localhost}), confirmando a operacionalidade da comunicação entre o painel de visualização, o motor de indexação OpenSearch e o Wazuh Manager. \cite{wazuh_docs}
+
+\subsection{Configuração dos Endpoints (\texttt{web1} e \texttt{app1})}
+Para simular os dois ativos monitorizados da organização, definiu-se um segundo ficheiro de composição (\texttt{docker-compose.agents.yml}) ligado à mesma rede virtual do Manager, instanciando dois contentores Linux minimalistas:
+\begin{itemize}
+    \item \textbf{\texttt{web1} (\texttt{nginx:latest}):} Contentor Debian que executa o servidor web Nginx, expondo o porto \texttt{80/TCP} e registando os pedidos HTTP em \texttt{/var/log/nginx/access.log}.
+    \item \textbf{\texttt{app1} (\texttt{ubuntu:latest}):} Contentor Ubuntu que simula um servidor de aplicação crítico, executando continuamente em segundo plano o \textit{script} \texttt{/app1\_logger.sh} para gerar eventos de segurança estruturados no ficheiro \texttt{/var/log/app\_custom.log}.
+\end{itemize}
+
+Em ambos os contentores procedeu-se à instalação do pacote \texttt{wazuh-agent} (versão 4.9.2), configurando a variável de ambiente \texttt{WAZUH\_MANAGER} com o endereço de resolução interno do Manager na rede Docker. Uma particularidade técnica relevante deste ambiente reside na ausência de um gestor de serviços de sistema (\textit{systemd}) nas imagens base minimalistas do Docker; consequentemente, sempre que os contentores são reiniciados, os \textit{daemons} locais do agente são iniciados explicitamente através do utilitário de controlo do Wazuh (\texttt{/var/ossec/bin/wazuh-control start}).
+
+Para instruir os agentes sobre quais os ficheiros de registo a monitorizar e encaminhar para o Manager, configuraram-se blocos \texttt{<localfile>} nos respetivos ficheiros \texttt{/var/ossec/etc/ossec.conf}. A Listagem~\ref{lst:app1_logger} apresenta o \textit{script} de simulação implementado no servidor \texttt{app1}, responsável por alternar periodicamente entre falhas críticas de autenticação e erros de \textit{timeout} na ligação à base de dados PostgreSQL.
+
+\begin{lstlisting}[style=terminal, language=bash, caption={Script de geração contínua de eventos de aplicação no contentor \texttt{app1} (\texttt{/app1\_logger.sh})}, label={lst:app1_logger}]
+#!/bin/bash
+while true; do
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - APP_CRITICAL - Authentication failure of user admin" >> /var/log/app_custom.log
+  sleep 3
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - [DB_TIMEOUT] PostgreSQL Connection Failure on Port 5432" >> /var/log/app_custom.log
+  sleep 3
+done
+\end{lstlisting}
+
+A integração bem-sucedida de ambos os \textit{endpoints} foi confirmada na secção \textit{Agents} do Wazuh Dashboard, onde os nós \texttt{web1} e \texttt{app1} surgem registados e no estado \texttt{Active}, conforme ilustrado na Figura~\ref{fig:active_agents}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/active-agents.png}
+    \caption{Estado dos agentes \texttt{web1} e \texttt{app1} (\textit{Active}) no Wazuh Dashboard}
+    \label{fig:active_agents}
+\end{figure}
+  
+\section{Afinação do Dataset de Deteção}
+
+\subsection{Decoders Personalizados}
+Por omissão, os eventos personalizados gerados pela aplicação em \texttt{/var/log/app\_custom.log} não possuem uma estrutura reconhecida nativamente pelo motor de análise do Wazuh (\texttt{wazuh-analysisd}), sendo classificados genericamente sem extração de atributos semânticos. Para permitir a filtragem granular, definiu-se uma hierarquia de descodificação personalizada no ficheiro \texttt{/var/ossec/etc/decoders/local\_decoder.xml}.
+
+Como todos os registos do \texttt{app1} começam por um carimbo temporal no formato \texttt{AAAA-MM-DD HH:MM:SS}, o Wazuh associa-os na fase de pré-descodificação ao \textit{decoder} pai nativo \texttt{windows-date-format}. Tirando partido desta herança, criaram-se três \textit{decoders} filhos que utilizam o motor proprietário \texttt{OS\_Regex} para extrair campos dinâmicos após o prefixo de identificação:
+\begin{itemize}
+    \item \textbf{\texttt{app1\_decoder}:} Interceta eventos marcados com \texttt{APP\_} e extrai o nível de severidade da aplicação para o campo \texttt{app\_level} (por exemplo, \texttt{CRITICAL}).
+    \item \textbf{\texttt{app1\_db\_decoder}:} Interceta alertas de base de dados iniciados por \texttt{DB\_} e extrai o tipo de anomalia para o campo \texttt{db\_error} (por exemplo, \texttt{TIMEOUT}).
+    \item \textbf{\texttt{app1\_ar\_decoder}:} Interceta os registos de retorno da resposta ativa (\texttt{ACTIVE-RESPONSE}) e extrai o identificador numérico da regra que originou a contenção para o campo \texttt{triggered\_rule}.
+\end{itemize}
+
+A Listagem~\ref{lst:local_decoder} apresenta a configuração XML completa dos três \textit{decoders} implementados no Wazuh Manager.
+
+\begin{lstlisting}[style=terminal, language=XML, caption={Configuração dos decoders personalizados em \texttt{/var/ossec/etc/decoders/local\_decoder.xml}}, label={lst:local_decoder}]
+<decoder name="app1_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>APP_</prematch>
+  <regex offset="after_prematch">^(\w+)</regex>
+  <order>app_level</order>
+</decoder>
+
+<decoder name="app1_db_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>DB_</prematch>
+  <regex offset="after_prematch">^(\w+)</regex>
+  <order>db_error</order>
+</decoder>
+
+<decoder name="app1_ar_decoder">
+  <parent>windows-date-format</parent>
+  <prematch>ACTIVE-RESPONSE</prematch>
+  <regex offset="after_prematch">Triggered by Rule (\d+)</regex>
+  <order>triggered_rule</order>
+</decoder>
+\end{lstlisting}
+
+\subsection{Regras de Deteção, Correlação e MITRE ATT\&CK}
+No caso do servidor web \texttt{web1}, verificou-se que o Wazuh já dispõe de suporte nativo completo para o formato padrão do Nginx através do \textit{decoder} \texttt{web-accesslog} e do conjunto de regras web (como a regra \texttt{31101} para respostas HTTP 404 ou deteção de varrimentos de diretórios), dispensando a criação de regras duplicadas. Por conseguinte, o esforço de engenharia de deteção centrou-se nos registos proprietários do servidor \texttt{app1}, definindo-se um grupo de regras personalizadas (\texttt{app1\_custom}) no ficheiro \texttt{/var/ossec/etc/rules/local\_rules.xml} para classificar a criticidade dos incidentes, realizar correlação temporal e mapear as ameaças para a matriz \textbf{MITRE ATT\&CK} \cite{mitre_attack}:
+
+\begin{itemize}
+    \item \textbf{Regra \texttt{100010} (Nível 15 - Crítico):} Avalia eventos descodificados como \texttt{windows-date-format} cujo campo \texttt{app\_level} corresponda a \texttt{CRITICAL}. Sinaliza falhas críticas de autenticação na aplicação e encontra-se mapeada para a técnica \texttt{T1110} (\textit{Brute Force}).
+    \item \textbf{Regra \texttt{100011} (Nível 12 - Alto):} Deteta anomalias de ligação à base de dados PostgreSQL quando o campo \texttt{db\_error} assume o valor \texttt{TIMEOUT}, sendo associada à técnica \texttt{T1499} (\textit{Endpoint Denial of Service}).
+    \item \textbf{Regra \texttt{100012} (Nível 15 - Correlação Temporal):} Regra composta que monitoriza a frequência da regra base \texttt{100010} (\texttt{<if\_matched\_sid>100010</if\_matched\_sid>}). Caso sejam detetadas 5 ocorrências numa janela deslizante de 30 segundos (\texttt{frequency="5" timeframe="30"}), o motor consolida os eventos num alerta agregado de ataque ativo de força bruta, mapeado para a subtécnica \texttt{T1110.001} (\textit{Password Guessing}).
+    \item \textbf{Regra \texttt{100013} (Nível 5 - Auditoria SOAR):} Regista a confirmação auditável de que a resposta automática foi executada no agente \texttt{app1}, interpolando dinamicamente o identificador da regra desencadeadora através da variável \texttt{\$(triggered\_rule)}.
+\end{itemize}
+
+\begin{lstlisting}[style=terminal, language=XML, caption={Regras de deteção, correlação e mapeamento MITRE ATT\&CK em \texttt{/var/ossec/etc/rules/local\_rules.xml}}, label={lst:local_rules}]
+<group name="app1_custom,">
+  <rule id="100010" level="15">
+    <decoded_as>windows-date-format</decoded_as>
+    <field name="app_level">CRITICAL</field>
+    <description>App1: Critical Security Alert Detected!</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <rule id="100011" level="12">
+    <decoded_as>windows-date-format</decoded_as>
+    <match>DB_TIMEOUT</match>
+    <field name="db_error">TIMEOUT</field>
+    <description>App1: Database Timeout Detected on PostgreSQL!</description>
+    <mitre>
+      <id>T1499</id>
+    </mitre>
+  </rule>
+
+  <rule id="100012" level="15" frequency="5" timeframe="30">
+    <if_matched_sid>100010</if_matched_sid>
+    <description>App1 [CORRELATION]: Active Brute Force Attack Detected (5 Critical Failures in 30 seconds)!</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100013" level="5">
+    <decoded_as>windows-date-format</decoded_as>
+    <match>ACTIVE-RESPONSE</match>
+    <description>App1 [SOAR]: Automatic Mitigation Executed with Success (Trigger: Rule $(triggered_rule))!</description>
+  </rule>
+</group>
+\end{lstlisting}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Resumo das regras personalizadas implementadas no grupo \texttt{app1\_custom}}
+    \label{tab:regras_custom}
+    \small
+    \begin{tabularx}{\textwidth}{@{} c c X c c @{}}
+        \toprule
+        \textbf{ID} & \textbf{Nível} & \textbf{Condição de Disparo} & \textbf{MITRE} & \textbf{SOAR} \\
+        \midrule
+        \texttt{100010} & 15 & Campo \texttt{app\_level = CRITICAL} & \texttt{T1110} & Não \\
+        \texttt{100011} & 12 & Campo \texttt{db\_error = TIMEOUT} & \texttt{T1499} & Não \\
+        \texttt{100012} & 15 & 5 ocorrências da regra \texttt{100010} em 30s & \texttt{T1110.001} & Sim \\
+        \texttt{100013} & 5  & Registo de retorno \texttt{ACTIVE-RESPONSE} & - & Auditoria \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Validação com \texttt{wazuh-logtest}}
+Antes de reiniciar o serviço \texttt{wazuh-analysisd} em produção, todas as expressões regulares e condições lógicas foram validadas com a ferramenta \texttt{/var/ossec/bin/wazuh-logtest}. Este utilitário permite simular a injeção de linhas de registo em bruto e inspecionar o comportamento do motor nas suas três fases sequenciais: \textit{Phase 1} (pré-descodificação), \textit{Phase 2} (extração de campos pelos \textit{decoders}) e \textit{Phase 3} (correspondência de regras e atribuição de severidade).
+
+Durante os testes iniciais, verificou-se que o motor \texttt{OS\_Regex} do Wazuh exige cuidados específicos com caracteres de delimitação (como parênteses retos sem escape), tendo sido ajustada a expressão do \texttt{app1\_db\_decoder} até garantir a extração limpa do campo \texttt{db\_error: 'TIMEOUT'} e o consequente disparo da regra \texttt{100011}. A Listagem~\ref{lst:logtest_output} comprova a validação bem-sucedida dos eventos no terminal do Manager.
+
+\begin{lstlisting}[style=terminal, caption={Resultado da validação das regras \texttt{100010} e \texttt{100011} no \texttt{wazuh-logtest}}, label={lst:logtest_output}]
+**Phase 1: Completed pre-decoding.
+        full event: '2026-12-04 07:19:46 - APP_CRITICAL - Authentication failure of user admin'
+
+**Phase 2: Completed decoding.
+        name: 'windows-date-format'
+        parent: 'windows-date-format'
+        app_level: 'CRITICAL'
+
+**Phase 3: Completed filtering (rules).
+        id: '100010'
+        level: '15'
+        description: 'App1: Critical Security Alert Detected!'
+        groups: '['app1_custom']'
+        firedtimes: '1'
+        mail: 'True'
+**Alert to be generated.
+
+**Phase 1: Completed pre-decoding.
+        full event: '2026-12-04 07:19:46 - [DB_TIMEOUT] PostgreSQL Connection Failure on Port 5432'
+
+**Phase 2: Completed decoding.
+        name: 'windows-date-format'
+        parent: 'windows-date-format'
+        db_error: 'TIMEOUT'
+
+**Phase 3: Completed filtering (rules).
+        id: '100011'
+        level: '12'
+        description: 'App1: Database Timeout Detected on PostgreSQL!'
+        groups: '['app1_custom']'
+        firedtimes: '1'
+        mail: 'True'
+**Alert to be generated.
+\end{lstlisting}
+
+De igual modo, validou-se o limiar da regra de correlação temporal \texttt{100012} injetando cinco falhas críticas consecutivas no \texttt{wazuh-logtest}. Conforme ilustrado na Listagem~\ref{lst:logtest_correlation}, o motor incrementa o contador \texttt{firedtimes} da regra base \texttt{100010} até à quarta ocorrência e, ao registar o quinto evento dentro da janela de 30 segundos, escala automaticamente o incidente para a regra agregada \texttt{100012} (\texttt{frequency: '5'}).
+
+\begin{lstlisting}[style=terminal, caption={Validação do disparo da regra de correlação \texttt{100012} à quinta ocorrência consecutiva}, label={lst:logtest_correlation}]
+**Phase 1: Completed pre-decoding.
+        full event: '2026-12-04 21:00:04 - APP_CRITICAL - Authentication failure of user admin'
+**Phase 2: Completed decoding.
+        name: 'windows-date-format'
+        app_level: 'CRITICAL'
+**Phase 3: Completed filtering (rules).
+        id: '100010'
+        level: '15'
+        description: 'App1: Critical Security Alert Detected!'
+        firedtimes: '4'
+**Alert to be generated.
+
+**Phase 1: Completed pre-decoding.
+        full event: '2026-12-04 21:00:05 - APP_CRITICAL - Authentication failure of user admin'
+**Phase 2: Completed decoding.
+        name: 'windows-date-format'
+        app_level: 'CRITICAL'
+**Phase 3: Completed filtering (rules).
+        id: '100012'
+        level: '15'
+        description: 'App1 [CORRELATION]: Active Brute Force Attack Detected (5 Critical Failures in 30 seconds)!'
+        groups: '['app1_custom']'
+        firedtimes: '1'
+        frequency: '5'
+**Alert to be generated.
+\end{lstlisting}
+
+\section{Mecanismos Avançados de Deteção e Resposta (SOAR e FIM)}
+
+Para além dos requisitos base de monitorização passiva, foram implementados dois mecanismos complementares que aproximam a arquitetura de um cenário operacional de produção: resposta ativa automatizada em ciclo fechado e vigilância de integridade de ficheiros em tempo real.
+
+\subsection{Active Response em Ciclo Fechado}
+De modo a dotar o SIEM de capacidades de contenção autónoma (\textit{Security Orchestration, Automation and Response} --- SOAR), configurou-se o módulo \textit{Active Response} no ficheiro \texttt{/var/ossec/etc/ossec.conf} do Manager. Sempre que a regra de correlação temporal \texttt{100012} (ataque de força bruta ativo) é acionada, o Manager envia uma diretiva de execução remota (\texttt{<location>local</location>}) para o agente \texttt{app1}.
+
+Como o contentor Docker da aplicação opera sem privilégios de rede do \textit{kernel} para manipular regras \texttt{iptables}, desenvolveu-se o \textit{script} personalizado \texttt{/var/ossec/active-response/bin/block\_app\_threat.sh} (Listagem~\ref{lst:active_response}) para simular a quarentena da conta administrativa e registar a ação num ficheiro auditável. Tecnicamente, o \textit{script} implementa duas boas práticas fundamentais:
+\begin{enumerate}
+    \item \textbf{Idempotência e controlo de estado:} Lê o \textit{payload} JSON enviado pelo Wazuh via \texttt{stdin} e filtra explicitamente pela diretiva \texttt{"command":"add"}, evitando execuções duplicadas durante o \textit{handshake} do daemon \texttt{wazuh-execd}.
+    \item \textbf{Observabilidade em ciclo fechado:} Extrai dinamicamente o identificador da regra desencadeadora e escreve o registo em \texttt{/var/log/active\_response.log}. Este ficheiro foi adicionado a um bloco \texttt{<localfile>} no agente \texttt{app1}, permitindo que o próprio SIEM reingira a confirmação da mitigação e dispare a regra informativa \texttt{100013} no Dashboard.
+\end{enumerate}
+
+\begin{lstlisting}[style=terminal, language=bash, caption={Script de resposta ativa implementado no agente \texttt{app1} (\texttt{block\_app\_threat.sh})}, label={lst:active_response}]
+#!/bin/bash
+read INPUT_JSON
+
+if echo "$INPUT_JSON" | grep -q "\"command\":\"add\""; then
+  RULE_ID=$(echo "$INPUT_JSON" | grep -o "\"id\":\"[0-9]*\"" | head -1 | cut -d"\"" -f4)
+  echo "$(date "+%Y-%m-%d %H:%M:%S") - [ACTIVE-RESPONSE] Threat Neutralized (Triggered by Rule $RULE_ID)! Admin account frozen for 300s." >> /var/log/active_response.log
+fi
+\end{lstlisting}
+
+\subsection{File Integrity Monitoring (FIM) em Tempo Real}
+No servidor web \texttt{web1}, ativou-se o módulo \textit{syscheck} para monitorizar a integridade da diretoria pública do Nginx (\texttt{/usr/share/nginx/html}). A configuração foi definida no ficheiro \texttt{/var/ossec/etc/ossec.conf} do agente com os parâmetros \texttt{realtime="yes"} (recorrendo à API \texttt{inotify} do \textit{kernel} Linux para deteção instantânea) e \texttt{report\_changes="yes"} (para calcular o \textit{diff} exato das modificações).
+
+Para validar o mecanismo, simulou-se um ataque de \textit{defacement} através da injeção de código HTML malicioso no ficheiro \texttt{index.html}. O agente detetou imediatamente a alteração, calculou os novos resumos criptográficos (MD5, SHA1 e SHA256) e gerou o alerta nativo de nível 7 (Regra \texttt{550}, \textit{Integrity checksum changed}), mapeado automaticamente para a técnica MITRE ATT\&CK \texttt{T1565.001} (\textit{Stored Data Manipulation}), conforme evidenciado na Figura~\ref{fig:fim_defacement}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/fim_defacement.png}
+    \caption{Deteção em tempo real da alteração de integridade no ficheiro \texttt{index.html} do servidor \texttt{web1}}
+    \label{fig:fim_defacement}
+\end{figure}
+
+\section{Visualização e Análise no Dashboard}
+
+\subsection{Análise de Incidentes e Matriz MITRE ATT\&CK}
+A validação operacional da cadeia de deteção foi realizada através da interface do Wazuh Dashboard, confirmando a ingestão em tempo real dos eventos provenientes dos dois \textit{endpoints} monitorizados. Na vista de investigação (\textit{Discover}), observou-se a sequência cronológica completa dos incidentes simulados no servidor \texttt{app1}:
+\begin{enumerate}
+    \item \textbf{Eventos base:} Disparo periódico das regras individuais \texttt{100010} (falhas críticas de autenticação, nível 15) e \texttt{100011} (indisponibilidade da base de dados PostgreSQL, nível 12);
+    \item \textbf{Escalação por correlação:} Ao atingir o limiar de 5 falhas críticas em 30 segundos, o motor gerou o alerta agregado \texttt{100012} (nível 15), consolidando o ataque de força bruta;
+    \item \textbf{Auditoria de mitigação:} Imediatamente após a correlação, o registo de retorno da resposta ativa acionou a regra \texttt{100013} (nível 5), comprovando a neutralização automática da ameaça.
+\end{enumerate}
+
+Adicionalmente, no módulo \textbf{MITRE ATT\&CK} do Wazuh Dashboard, a matriz tática refletiu visualmente as técnicas associadas tanto às regras personalizadas como ao módulo FIM, destacando as táticas de \textit{Credential Access} (\texttt{T1110} e \texttt{T1110.001}) e \textit{Impact} (\texttt{T1499} e \texttt{T1565.001}), conforme ilustrado na Figura~\ref{fig:mitre_attack}.
+
+\begin{figure}[H]
+    \centering
+    % Substituir pelo caminho real da imagem da matriz MITRE ATT&CK
+    \includegraphics[width=0.95\textwidth]{images/mitre_attack.png}
+    \caption{Distribuição tática e evolução temporal dos alertas mapeados na matriz MITRE ATT\&CK}
+    \label{fig:mitre_attack}
+\end{figure}
+
+\subsection{Dashboard Personalizado de Monitorização}
+Para proporcionar uma visão executiva e operacional adaptada à infraestrutura da organização, construiu-se um painel personalizado no OpenSearch Dashboards (\textit{SEINF - SOC Monitoring \& SOAR}) sobre o padrão de índices \texttt{wazuh-alerts-*}. O painel integra quatro visualizações complementares:
+\begin{itemize}
+    \item \textbf{Indicadores de Desempenho (Metric):} Contadores de destaque que comparam o volume total de incidentes de severidade crítica ou alta (\texttt{rule.level >= 12}) com o número exato de ameaças neutralizadas automaticamente (\texttt{rule.id: 100013});
+    \item \textbf{Distribuição por Regra (Donut Chart):} Gráfico circular segmentado por \texttt{rule.id}, evidenciando a proporção entre os diferentes vetores detetados nos agentes \texttt{app1} e \texttt{web1};
+    \item \textbf{Evolução Temporal (Area Chart):} Histograma cronológico que demonstra a correlação temporal entre os picos de falhas individuais (\texttt{100010}), o disparo da correlação (\texttt{100012}) e a execução imediata da resposta ativa (\texttt{100013});
+    \item \textbf{Tabela de Auditoria (Data Table):} Listagem estruturada por agente, identificador de regra e descrição, permitindo a consulta rápida dos incidentes sem necessidade de inspeção manual dos documentos JSON em bruto.
+\end{itemize}
+
+A Figura~\ref{fig:dashboard_custom} apresenta o painel personalizado em funcionamento com os eventos recolhidos em tempo real.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/dashboard_personalizado.png}
+    \caption{Dashboard personalizado de monitorização SOC, correlação e resposta automática}
+    \label{fig:dashboard_custom}
+\end{figure}
+
+\section{Conclusão}
+A realização deste trabalho prático permitiu implementar e validar de forma integral um ecossistema SIEM baseado na plataforma Wazuh, cumprindo todos os requisitos propostos e demonstrando o seu impacto na visibilidade e defesa proativa de uma infraestrutura de rede. A integração dos agentes \texttt{web1} e \texttt{app1} comprovou a capacidade de centralizar telemetria heterogénea, enquanto a criação de \textit{decoders} encadeados e regras personalizadas evidenciou como o afinamento do \textit{dataset} de deteção reduz o ruído operacional e transforma registos aplicacionais isolados em inteligência acionável.
+
+A incorporação de mecanismos avançados, nomeadamente a correlação temporal de eventos, o mapeamento para o referencial MITRE ATT\&CK, a monitorização de integridade de ficheiros em tempo real (FIM) e a orquestração de \textit{Active Response} em ciclo fechado, elevou a solução de um sistema meramente passivo para uma arquitetura capaz de detetar, classificar e mitigar ameaças de forma autónoma.
+
+Como nota técnica final, importa salientar as limitações inerentes à execução do laboratório em contentores Docker minimalistas: a ausência de \textit{systemd} exige o arranque explícito dos serviços dos agentes após o reinício dos contentores, e o isolamento ao nível do \textit{kernel} impede a manipulação direta de regras de \textit{firewall} (\texttt{iptables}), razão pela qual a contenção foi validada através de registo auditável reingerido pelo próprio SIEM. Em ambiente de produção sobre máquinas virtuais ou servidores dedicados, a mesma arquitetura suportaria nativamente o bloqueio direto de endereços IP maliciosos na camada de rede.
+
+\newpage
+
+\section*{Declaração de Utilização de Inteligência Artificial}
+Para a redação deste documento, recorreu-se à ferramenta de Inteligência Artificial generativa Gemini com o propósito exclusivo de apoio à revisão linguística, formatação estrutural e refinamento do vocabulário técnico, de forma transversal a todas as secções.
+
+\begin{thebibliography}{9}
+\bibitem{guiao}
+J. Santos e R. Faria, “Trabalho Prático – Instalação E Configuração Do Wazuh.” 12 novembro, 2026.
+
+\bibitem{wazuh_docs}
+Wazuh, “Getting Started With Wazuh,” wazuh. \url{https://documentation.wazuh.com/4.9/getting-started/index.html} (acedido a 4 dezembro, 2026).
+
+\bibitem{mitre_attack}
+MITRE, “MITRE ATT\&CK,” Mitre.org, 2025. \url{https://attack.mitre.org/} (acedido a 4 dezembro, 2026).
+\end{thebibliography}
+
+\end{document}
