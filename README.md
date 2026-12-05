@@ -70,12 +70,15 @@ This project simulates a Security Operations Center (SOC) monitoring environment
 
 ## Quick Start & Validation
 1. **Deploy the Infrastructure**
-    1.1. Start the official [Wazuh Docker single-node stack](https://github.com/wazuh/wazuh-docker) (`v4.9.2`).
-    1.2. Run the automated setup script to launch the endpoint containers, deploy custom `decoders/rules/configurations`, and start the Wazuh agent daemons:
-    ```bash
-    chmod +x setup.sh
-    ./setup.sh
-    ```
+
+1.1. Start the official [Wazuh Docker single-node stack](https://github.com/wazuh/wazuh-docker) (`v4.9.2`).
+
+1.2. Run the automated setup script to launch the endpoint containers, deploy custom `decoders/rules/configurations`, and start the Wazuh agent daemons:
+```bash
+chmod +x setup.sh
+./setup.sh
+```
+
 2. **Validate Decoders & Correlation (`wazuh-logtest`)**
 Inject 5 consecutive critical authentication failures into `wazuh-logtest` to verify threshold escalation from Rule `100010` to Rule `100012`:
 ```bash
@@ -87,6 +90,7 @@ docker exec -i single-node-wazuh.manager-1 /var/ossec/bin/wazuh-logtest << 'EOF'
 2026-12-04 21:00:05 - APP_CRITICAL - Authentication failure of user admin
 EOF
 ```
+
 3. **Simulate Web Defacement (FIM)**
 Modify `/usr/share/nginx/html/index.html` inside `web1` to trigger an immediate Rule `550` integrity alert:
 ```bash
